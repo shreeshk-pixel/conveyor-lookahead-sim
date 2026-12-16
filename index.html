@@ -10,29 +10,26 @@
 #ctrl{right:10px;top:10px;width:300px;max-height:calc(100vh - 80px);display:flex;flex-direction:column}
 #ctrl .content{flex:1}
 .zs{font-weight:700}
-#timeline{left:10px;right:10px;bottom:10px;padding:6px 10px;display:flex;align-items:center;gap:8px}
-#timeline input[type=range]{flex:1;height:22px}
-#timeline .t{font-family:var(--mono);font-size:12px;min-width:120px;text-align:right;color:var(--mute)}
-.ticks{position:absolute;left:150px;right:142px;top:-2px;height:6px;pointer-events:none;background:repeating-linear-gradient(90deg,rgba(255,255,255,.25) 0 1px,transparent 1px calc(100%/12))}
+.runrow{justify-content:space-between}.runrow .t{font-family:var(--mono);font-size:12px;color:var(--mute);flex:1;text-align:center}
 #log{font-family:var(--mono);font-size:11px;color:var(--mute);max-height:110px;overflow:auto}
 @media (max-width:760px){
   #ctrl{width:196px;right:6px;top:6px;max-height:55vh}
   #ctrl .kv{font-size:11px}
-  #timeline{left:6px;right:6px;bottom:6px}
-  #timeline .t{min-width:76px;font-size:11px}
-  .ticks{display:none}
 }
 </style>
 </head><body>
+<div class="badge" id="photoBadge"></div>
 <div class="loading" id="loading">Loading warehouse…</div>
 <div class="toolbar">
   <span class="brand hide-phone"><b>Conveyor</b> Lookahead Sim</span>
   <span class="seg" id="presets"></span>
+  <button id="photoBtn" title="Path-traced photo mode (pauses the simulation)">📷 Photo</button>
   <button id="aboutBtn">About</button>
 </div>
 <aside class="panel" id="ctrl">
   <div class="title"><span>CONVEYOR CONTROLLER</span><button id="collapse" style="padding:1px 7px">–</button></div>
   <div class="content" id="ctrlBody">
+    <div class="row runrow"><button id="play" title="Play / pause">▶</button><button id="stop" title="Reset">■</button><button id="step" title="Step 0.05 s">⏭</button><span class="t" id="tRead">0.00 / 60.0 s</span><button id="rec" title="Record video (.webm)">● Rec</button></div>
     <div class="kv">
       <div>Mode:</div><div id="kMode"></div>
       <div>Pattern:</div><div id="kPat"></div>
@@ -61,9 +58,6 @@
     <details id="dLog"><summary>Event log</summary><div id="log"></div></details>
   </div>
 </aside>
-<div class="panel" id="timeline">
-  <button id="play" title="Play / pause">▶</button><button id="stop" title="Reset">■</button><button id="step" title="Step 0.05 s" class="hide-phone">⏭</button>
-  <div style="position:relative;flex:1;display:flex"><input type="range" id="scrub" min="0" max="60" step="0.05" value="0"></div>
   <button id="rec" title="Record video (.webm)">● Rec</button>
   <span class="t" id="tRead">0.00 / 60.0 s</span>
 </div>
@@ -87,10 +81,11 @@
   <h3>Using it</h3>
   <ul>
     <li>Drag to orbit, scroll or pinch to zoom, and right-drag or two-finger drag to pan. Use the camera presets at the top.</li>
-    <li>Pick a mode, an arrival pattern (steady, sparse or burst) and a seed. The timeline at the bottom scrubs through the 60 s run, which is deterministic for a given seed.</li>
+    <li>Pick a mode, an arrival pattern (steady, sparse or burst) and a seed. Play, pause, reset and single-step from the controller panel; each 60 s run is deterministic for a given seed.</li>
     <li><b>Compare modes</b> runs all three strategies on the same arrivals and shows energy saved, restarts and delay.</li>
+    <li><b>📷 Photo</b> (experimental, add <code>?photo</code> to the URL) pauses the simulation and path-traces the current view progressively (real reflections, soft shadows and indirect light); move the camera to restart it, press again to exit.</li>
     <li><b>Rec</b> records the 3D view and controller readout to a .webm video; press it again to stop and download.</li>
-    <li><b>Quality</b>: High adds ambient occlusion, bloom, SMAA and contact shadows, Medium uses bloom and FXAA, and Low turns post-processing off. Phones start on Low.</li>
+    <li><b>Quality</b>: High adds ambient occlusion, sharper floor reflections, high-resolution textures (loaded on demand), bloom and SMAA; Medium uses half-resolution reflections, bloom and FXAA; Low turns post-processing and reflections off. Phones start on Low.</li>
   </ul>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-close>Close</button></div>
 </div></div>

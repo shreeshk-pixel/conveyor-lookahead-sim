@@ -1,20 +1,20 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { createStage, addContactShadows, mesh, setDefaultParent, label, presetButtons, qualityButtons, isPhone } from "./engine/stage.js";
-import { pbr, canvasTex, radialGlow } from "./engine/pbr.js";
+import { createStage, addContactShadows, mesh, setDefaultParent, label, presetButtons, qualityButtons, photoButton, enhance, isPhone } from "./engine/stage.js";
+import { pbr, canvasTex, radialGlow, texMap } from "./engine/pbr.js";
 import { drawChart } from "./engine/chart.js";
 import { ConveyorSim, DEFAULTS as C, COLORS, compareModes, PATTERNS } from "./sim.js";
 import { CanvasRecorder } from "./recorder.js";
 
 const OX = -3.9; // world x of sim x = 0
 const stage = createStage({
-  camPos: [4.6, 3.3, 6.6], target: [0.2, 0.55, 0], hdr: new URL("../assets/hdri/warehouse_512.hdr", import.meta.url).href,
+  camPos: [-4.6, 1.9, 4.3], target: [0.9, 0.35, -0.6], hdr: new URL("../assets/hdri/warehouse_512.hdr", import.meta.url).href,
   envIntensity: 0.8, bg: 0x7d8288, fog: [24, 70], qualityKey: "conveyor-quality", exposure: 0.9,
 });
 const { scene, camera, renderer } = stage;
 setDefaultParent(scene);
 stage.defaultFov = 42;
-if (innerWidth < innerHeight) camera.position.set(3.4, 6.5, 11);
+if (innerWidth < innerHeight) { camera.position.set(-2.2, 4.6, 9.5); stage.controls.target.set(0.4, 0.4, 0); }
 
 // ---------- lighting ----------
 scene.add(new THREE.HemisphereLight(0xe8f0ff, 0x5a5854, 0.5));
@@ -26,7 +26,7 @@ scene.add(sun); stage.addShadowLight(sun);
 
 // ---------- materials (CC0 PBR textures from ambientCG) ----------
 const M = {
-  floor: pbr("ConcreteGrey", { physical: true, repeat: [12, 8], roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.25, color: 0xc9ccd0 }),
+  floor: pbr("ConcreteGrey", { physical: true, repeat: [12, 8], roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.22, color: 0xa7abb0, envMapIntensity: 0.5 }),
   wall: pbr("CorrugatedSteel005", { maps: ["NormalGL", "Roughness"], repeat: [26, 4], metalness: 0.55, roughness: 0.65, color: 0xb9c0c7, normalScale: 1.5 }),
   roof: pbr("CorrugatedSteel005", { maps: ["NormalGL", "Roughness"], repeat: [20, 10], metalness: 0.6, roughness: 0.7, color: 0x9aa1a8 }),
   alu: pbr("Metal009", { maps: ["NormalGL", "Roughness"], repeat: [2, 1], metalness: 1, roughness: 0.55, color: 0xd9dee4 }),
@@ -46,7 +46,9 @@ const M = {
 
 // ---------- warehouse ----------
 const HW = 40, HD = 26, HH = 8.5;
-mesh(new THREE.PlaneGeometry(HW, HD), M.floor, { rot: [-Math.PI / 2, 0, 0], cast: false });
+const floorMesh = mesh(new THREE.PlaneGeometry(HW, HD), M.floor, { rot: [-Math.PI / 2, 0, 0], cast: false });
+enhance(M.floor, stage, { refl: 0.5, grime: 0.38, grimeScale: 0.22, reflMesh: floorMesh });
+enhance(M.wall, stage, { grime: 0.3, grimeScale: 0.45 });
 const walls = [[0, -HD / 2, 0, HW], [0, HD / 2, Math.PI, HW], [-HW / 2, 0, Math.PI / 2, HD], [HW / 2, 0, -Math.PI / 2, HD]];
 for (const [x, z, ry, w] of walls) mesh(new THREE.PlaneGeometry(w, HH), M.wall, { pos: [x, HH / 2, z], rot: [0, ry, 0], cast: false });
 // concrete plinth along walls
@@ -128,10 +130,23 @@ for (let i = 0; i < C.NZ; i++) sections.push({ x0: C.LC + i * C.LZ, x1: C.LC + (
 const BELT_TEX_LEN = 0.6; // metres per texture repeat
 const zoneFx = [];
 const ledGeo = new THREE.BoxGeometry(1, 0.018, 0.012);
+const boltGeo = new THREE.CylinderGeometry(0.0065, 0.0065, 0.006, 6).rotateX(Math.PI / 2);
+const tmpB = new THREE.Matrix4(), qB = new THREE.Quaternion(), sB = new THREE.Vector3(1, 1, 1);
 const glowTex = radialGlow();
+// belt colour: dark rubber with fine wear streaks and one laced splice per belt loop
+function beltColorTex(len) {
+  return canvasTex(1024, 64, (x, w, h) => {
+    x.fillStyle = "#202226"; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { const y = Math.random() * h; x.fillStyle = "rgba(" + (Math.random() < 0.5 ? "255,255,255,0.035" : "0,0,0,0.12") + ")"; x.fillRect(Math.random() * w, y, 20 + Math.random() * 160, 1); }
+    const sx = w * 0.62; x.fillStyle = "#16171a"; x.fillRect(sx, 0, 10, h);
+    x.fillStyle = "#8d949b"; for (let y = 3; y < h; y += 6) { x.fillRect(sx + 1, y, 3, 2); x.fillRect(sx + 6, y + 3, 3, 2); }
+  }, { repeat: [1, 1] });
+}
 for (const s of sections) {
   const len = s.x1 - s.x0, cx = OX + (s.x0 + s.x1) / 2;
-  const bm = pbr("Rubber004", { maps: ["NormalGL", "Roughness"], repeat: [len / BELT_TEX_LEN, 1.4], roughness: 0.8, color: 0x1e2023, normalScale: 1.0 });
+  const bm = pbr("Rubber004", { maps: ["NormalGL", "Roughness"], repeat: [len / BELT_TEX_LEN, 1.4], roughness: 0.78, color: 0xffffff, normalScale: 1.0 });
+  bm.map = beltColorTex(len); bm.map.userData.mpt = len;
+  for (const t of [bm.normalMap, bm.roughnessMap]) t.userData.mpt = BELT_TEX_LEN;
   s.mat = bm;
   // belt as a rounded loop: top, bottom, and end wraps
   mesh(new THREE.BoxGeometry(len - 0.1, 0.012, BW - 0.08), bm, { pos: [cx, BH - 0.006, 0] });
@@ -148,7 +163,17 @@ for (const s of sections) {
     mesh(new THREE.BoxGeometry(len, 0.14, 0.035), M.alu, { pos: [cx, BH - 0.05, z] });
     mesh(new THREE.BoxGeometry(len, 0.008, 0.004), M.black, { pos: [cx, BH - 0.05, z + Math.sign(z) * 0.018], cast: false });
     mesh(new THREE.BoxGeometry(len, 0.025, 0.02), M.alu, { pos: [cx, BH + 0.035, z] }); // guide rail
+    // hex bolt heads along the side frame and rail brackets
+    const nb = Math.floor(len / 0.25);
+    const bolts = new THREE.InstancedMesh(boltGeo, M.roller, nb * 2);
+    for (let k = 0; k < nb; k++) for (const yy of [BH - 0.09, BH - 0.01]) {
+      tmpB.compose(new THREE.Vector3(OX + s.x0 + 0.125 + k * 0.25, yy, z + Math.sign(z) * 0.019), qB, sB); bolts.setMatrixAt(k * 2 + (yy > BH - 0.05 ? 1 : 0), tmpB);
+    }
+    bolts.castShadow = false; scene.add(bolts);
+    for (let k = 0; k < nb; k += 2) mesh(new THREE.BoxGeometry(0.03, 0.05, 0.012), M.aluDark, { pos: [OX + s.x0 + 0.125 + k * 0.25, BH + 0.01, z + Math.sign(z) * 0.006] });
   }
+  // splice plates where sections meet
+  if (s.x0 > 0) for (const z of [-BW / 2, BW / 2]) mesh(new THREE.BoxGeometry(0.1, 0.11, 0.006), M.aluDark, { pos: [OX + s.x0, BH - 0.05, z + Math.sign(z) * 0.021] });
   // legs (aluminium profile) with braces and levelling feet
   for (const x of [s.x0 + 0.15, s.x1 - 0.15]) {
     for (const z of [-BW / 2 + 0.03, BW / 2 - 0.03]) {
@@ -183,7 +208,8 @@ for (const s of sections) {
       const m2 = m.clone(); mats.push(m2); mesh(ledGeo, m2, { pos: [cx, BH - 0.075, z], scale: [len - 0.12, 0.6, 1], cast: false });
     }
     const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, color: 0x22c55e, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
-    mesh(new THREE.PlaneGeometry(len + 0.6, 1.9), glowMat, { pos: [cx, 0.004, 0], rot: [-Math.PI / 2, 0, 0], cast: false });
+    const glowMesh = mesh(new THREE.PlaneGeometry(len + 0.6, 1.9), glowMat, { pos: [cx, 0.004, 0], rot: [-Math.PI / 2, 0, 0], cast: false });
+    stage.reflection.hide.push(glowMesh);
     const light = { color: new THREE.Color(), intensity: 0 };
     // stack beacon
     const bx = OX + s.x0 + 0.12, bz = BW / 2 + 0.08;
@@ -201,6 +227,25 @@ for (const s of sections) {
     zoneFx[s.zone] = { mats, glowMat, light, bMat, sec: s };
   }
 }
+// cable tray along the back of the line with power/sensor cables dropping to each drive
+{
+  const x0 = OX + 0.1, x1 = OX + C.LC + C.NZ * C.LZ - 0.1, L = x1 - x0, tz = -BW / 2 - 0.3, ty = 0.3;
+  const trayMat = pbr("Metal032", { maps: ["Color", "NormalGL", "Roughness"], repeat: [L * 2, 1], metalness: 1, roughness: 0.55 });
+  const perf = canvasTex(64, 64, (x, w, h) => { x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.fillStyle = "#000"; x.fillRect(20, 24, 24, 16); }, { srgb: false, repeat: [L * 12, 1] });
+  const side = trayMat.clone(); side.alphaMap = perf; side.alphaTest = 0.5; side.side = THREE.DoubleSide;
+  mesh(new THREE.BoxGeometry(L, 0.004, 0.16), trayMat, { pos: [(x0 + x1) / 2, ty, tz] });
+  for (const dz of [-0.08, 0.08]) mesh(new THREE.PlaneGeometry(L, 0.06), side, { pos: [(x0 + x1) / 2, ty + 0.03, tz + dz] });
+  const cab = [new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.55 }), new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.5 }), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 })];
+  [-0.04, 0, 0.045].forEach((dz, i) => mesh(new THREE.CylinderGeometry(0.009 + (i === 0 ? 0.004 : 0), 0.009 + (i === 0 ? 0.004 : 0), L, 10), cab[i], { pos: [(x0 + x1) / 2, ty + 0.014, tz + dz], rot: [0, 0, Math.PI / 2] }));
+  for (let x = x0 + 0.4; x < x1; x += 1.5) { mesh(new THREE.BoxGeometry(0.03, ty, 0.03), M.aluDark, { pos: [x, ty / 2, tz] }); mesh(new THREE.BoxGeometry(0.03, 0.03, 0.2), M.aluDark, { pos: [x, ty - 0.015, tz] }); }
+  // drops to each gearmotor terminal box
+  for (const s of sections) {
+    const gx = OX + s.x1 - 0.2 - 0.19, gz = -BW / 2 - 0.12;
+    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(gx, ty + 0.014, tz), new THREE.Vector3(gx, ty + 0.12, tz + 0.08), new THREE.Vector3(gx, BH + 0.05, gz - 0.02), new THREE.Vector3(gx, BH + 0.02, gz)]);
+    mesh(new THREE.TubeGeometry(curve, 24, 0.008, 8), cab[0], {});
+  }
+}
+
 // infeed photo-eye + gate posts are in sections; camera gate:
 const camX = OX + C.CAM_X, gH = 2.05;
 const gate = new THREE.Group(); gate.position.set(camX, 0, 0); scene.add(gate);
@@ -241,13 +286,17 @@ for (const [x, z, w, ry] of [[-bw / 2, 0, bd, Math.PI / 2], [bw / 2, 0, bd, Math
   const mm = wireMat.clone(); mm.alphaMap = t;
   mesh(new THREE.PlaneGeometry(w, bh), mm, { pos: [x, by + bh / 2, z], rot: [0, ry, 0], parent: binG });
 }
+const binPaint = pbr("PaintedMetal004", { maps: ["NormalGL", "Roughness"], color: 0x2d4f86, metalness: 0.4, roughness: 0.6 });
+enhance(binPaint, stage, { grime: 0.35, grimeScale: 2.5 });
 mesh(new THREE.BoxGeometry(bw, 0.02, bd), M.galv, { pos: [0, by, 0], parent: binG });
 for (const x of [-bw / 2, bw / 2]) for (const z of [-bd / 2, bd / 2]) {
-  mesh(new THREE.BoxGeometry(0.035, bh + by, 0.035), M.galv, { pos: [x, (bh + by) / 2, z], parent: binG });
+  mesh(new THREE.BoxGeometry(0.045, bh + by, 0.045), binPaint, { pos: [x, (bh + by) / 2, z], parent: binG });
   mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), M.black, { pos: [x, 0.04, z], rot: [Math.PI / 2, 0, 0], parent: binG });
 }
-for (const z of [-bd / 2, bd / 2]) mesh(new THREE.BoxGeometry(bw, 0.03, 0.03), M.galv, { pos: [0, by + bh, z], parent: binG });
-for (const x of [-bw / 2, bw / 2]) mesh(new THREE.BoxGeometry(0.03, 0.03, bd), M.galv, { pos: [x, by + bh, 0], parent: binG });
+for (const yy of [by + 0.02, by + bh]) {
+  for (const z of [-bd / 2, bd / 2]) mesh(new THREE.BoxGeometry(bw, 0.04, 0.04), binPaint, { pos: [0, yy, z], parent: binG });
+  for (const x of [-bw / 2, bw / 2]) mesh(new THREE.BoxGeometry(0.04, 0.04, bd), binPaint, { pos: [x, yy, 0], parent: binG });
+}
 // chute from belt end into the bin
 mesh(new THREE.BoxGeometry(0.42, 0.012, BW - 0.06), M.alu, { pos: [exitX + 0.15, BH - 0.09, 0], rot: [0, 0, -0.5] });
 const eLab = label("EXIT / REMOVER"); eLab.position.set(binX + 0.2, 1.15, -0.3); scene.add(eLab);
@@ -304,7 +353,8 @@ presetButtons(stage, $("presets"), [
 $("play").onclick = () => { if (sim.finished) reset(); playing = !playing; syncPlay(); };
 $("stop").onclick = () => { playing = false; reset(); syncPlay(); };
 $("step").onclick = () => { playing = false; syncPlay(); if (!sim.finished) { snap(); sim.step(); acc = C.DT; hud(true); } };
-$("scrub").oninput = () => { playing = false; syncPlay(); seekTo(parseFloat($("scrub").value)); };
+photoButton(stage, $("photoBtn"), $("photoBadge"));
+stage.onPhoto.push((on) => { if (on) { playing = false; syncPlay(); } });
 $("compare").onclick = showCompare;
 $("aboutBtn").onclick = () => $("aboutModal").classList.add("open");
 document.querySelectorAll(".modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m || e.target.hasAttribute("data-close")) m.classList.remove("open"); }));
@@ -344,7 +394,7 @@ function hud(force) {
   $("kD").textContent = s.delivered + " / " + s.spawned; $("kM").textContent = s.misses;
   $("kBE").textContent = s.breakEven.toFixed(2) + " s"; $("kOB").textContent = s.onBelt;
   sim.zones.forEach((z, i) => { const el = $("z" + i); el.textContent = STATE_TXT[z.state]; el.style.color = z.state === "SLEEP" ? "#8aa0c6" : css(COLORS[z.state]); });
-  $("scrub").value = sim.t; $("tRead").textContent = sim.t.toFixed(2) + " / 60.0 s";
+  $("tRead").textContent = sim.t.toFixed(2) + " / 60.0 s";
   if ($("dPow").open) drawChart($("chart"), { series: [{ color: "#4ade80", step: true, glow: "#22c55e", points: sim.history.map((h) => [h.t, h.power]) }], xMin: 0, xMax: 60, yMin: 0, yMax: 1.2, fmt: (v) => v.toFixed(1), hlines: [{ y: 3 * C.P_IDLE, color: "rgba(251,191,36,.6)", label: "3 × idle" }] });
   for (; lastEvt < sim.events.length; lastEvt++) { const e = sim.events[lastEvt]; log(e.t.toFixed(2).padStart(6) + "s  " + (e.ev === "miss" ? "camera MISSED pkg #" + e.id : "Z" + (e.zone + 1) + " " + e.ev + " — " + e.why)); if (e.ev === "miss") { flashT = 0.5; flashCol.set(0xffffff); } }
   // live labels under each zone
@@ -417,8 +467,8 @@ function frame() {
     let v = 1;
     if (s.zone !== undefined) { const z = sim.zones[s.zone]; v = z.state === "SLEEP" ? 0 : z.state === "WAKING" ? Math.max(0, 1 - z.wakeLeft / C.T_WAKE) : 1; }
     if (playing) {
-      const d = (v * C.V * dt * cfg.speed) / BELT_TEX_LEN;
-      for (const t of [s.mat.map, s.mat.normalMap, s.mat.roughnessMap]) if (t) t.offset.x -= d;
+      const dist = v * C.V * dt * cfg.speed;
+      for (const t of [s.mat.map, s.mat.normalMap, s.mat.roughnessMap]) if (t) t.offset.x -= dist / (t.userData.mpt || BELT_TEX_LEN);
       for (const r of s.rollers) r.rotation.y -= (v * C.V * dt * cfg.speed) / 0.03;
     }
   }
@@ -445,4 +495,7 @@ reset(); syncPlay();
 if (!new URLSearchParams(location.search).has("paused")) { playing = true; syncPlay(); }
 stage.ready.then(() => { $("loading").classList.add("done"); });
 requestAnimationFrame(frame);
-window.__sim = () => sim; window.__stage = stage;
+window.__sim = () => sim; window.__seek = (t) => seekTo(t); window.__stage = stage;
+
+// Photo mode (path tracer) is experimental: shown only with ?photo in the URL
+if (!new URLSearchParams(location.search).has("photo")) document.getElementById("photoBtn").style.display = "none";
