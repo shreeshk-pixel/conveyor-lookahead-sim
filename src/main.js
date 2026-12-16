@@ -4,6 +4,7 @@ import { createStage, addContactShadows, mesh, setDefaultParent, label, presetBu
 import { pbr, canvasTex, radialGlow } from "./engine/pbr.js";
 import { drawChart } from "./engine/chart.js";
 import { ConveyorSim, DEFAULTS as C, COLORS, compareModes, PATTERNS } from "./sim.js";
+import { CanvasRecorder } from "./recorder.js";
 
 const OX = -3.9; // world x of sim x = 0
 const stage = createStage({
@@ -339,8 +340,9 @@ function hud(force) {
   $("kPat").textContent = cfg.PATTERN[0].toUpperCase() + cfg.PATTERN.slice(1) + " · seed " + cfg.SEED;
   $("kE").textContent = s.energy.toFixed(2) + " kJ";
   $("kEP").textContent = s.delivered ? (s.energy / s.delivered).toFixed(2) + " kJ/pkg" : "—";
-  $("kR").textContent = s.restarts; $("kW").textContent = s.avgWait.toFixed(2) + " s"; $("kMW").textContent = s.maxWait.toFixed(2) + " s";
+  $("kR").textContent = s.restarts; $("kW").textContent = s.avgWait.toFixed(2) + " s";
   $("kD").textContent = s.delivered + " / " + s.spawned; $("kM").textContent = s.misses;
+  $("kBE").textContent = s.breakEven.toFixed(2) + " s"; $("kOB").textContent = s.onBelt;
   sim.zones.forEach((z, i) => { const el = $("z" + i); el.textContent = STATE_TXT[z.state]; el.style.color = z.state === "SLEEP" ? "#8aa0c6" : css(COLORS[z.state]); });
   $("scrub").value = sim.t; $("tRead").textContent = sim.t.toFixed(2) + " / 60.0 s";
   if ($("dPow").open) drawChart($("chart"), { series: [{ color: "#4ade80", step: true, glow: "#22c55e", points: sim.history.map((h) => [h.t, h.power]) }], xMin: 0, xMax: 60, yMin: 0, yMax: 1.2, fmt: (v) => v.toFixed(1), hlines: [{ y: 3 * C.P_IDLE, color: "rgba(251,191,36,.6)", label: "3 × idle" }] });
@@ -358,9 +360,31 @@ function hud(force) {
 function showCompare() {
   const res = compareModes(cfg.PATTERN, cfg.SEED);
   $("cmpPat").textContent = cfg.PATTERN; $("cmpSeed").textContent = cfg.SEED;
-  $("cmpRows").innerHTML = res.map((r) => "<tr><td>" + r.mode + "</td><td>" + r.energy.toFixed(1) + "</td><td>" + (r.mode === "always" ? "—" : r.savedPct.toFixed(1) + "%") + "</td><td>" + r.restarts + "</td><td>" + r.avgWait.toFixed(2) + "</td><td>" + r.maxWait.toFixed(2) + "</td><td>" + (r.delivered ? (r.energy / r.delivered).toFixed(2) : "—") + "</td><td>" + r.delivered + "/" + r.spawned + "</td></tr>").join("");
+  $("cmpRows").innerHTML = res.map((r) => "<tr><td>" + r.mode + "</td><td>" + r.energy.toFixed(1) + "</td><td>" + (r.mode === "always" ? "—" : r.savedPct.toFixed(1) + "%") + "</td><td>" + r.restarts + "</td><td>" + r.avgWait.toFixed(2) + "</td><td>" + (r.delivered ? (r.energy / r.delivered).toFixed(2) : "—") + "</td><td>" + r.delivered + "/" + r.spawned + "</td></tr>").join("");
   $("cmpAll").innerHTML = PATTERNS.map((p) => { const r = compareModes(p, cfg.SEED); return "<tr><td>" + p + "</td>" + r.map((x) => "<td>" + x.energy.toFixed(1) + " kJ</td>").join("") + "<td>" + r[2].savedPct.toFixed(1) + "%</td></tr>"; }).join("");
   $("cmpModal").classList.add("open");
+}
+
+// ---------- video recorder ----------
+const recorder = new CanvasRecorder();
+$("rec").onclick = () => {
+  if (recorder.recording) { recorder.stop(); $("rec").textContent = "● Rec"; $("rec").style.color = ""; return; }
+  const name = "conveyor-" + cfg.MODE + "-" + cfg.PATTERN + "-seed" + cfg.SEED + ".webm";
+  if (recorder.start(name)) { $("rec").textContent = "■ Stop rec"; $("rec").style.color = "#f87171"; }
+  else $("rec").textContent = "Rec n/a";
+};
+function recordFrame() {
+  if (!recorder.recording) return;
+  const s = sim.summary();
+  const rows = [
+    { label: "Mode", value: $("kMode").textContent }, { label: "Pattern", value: $("kPat").textContent },
+    { label: "Total energy", value: s.energy.toFixed(2) + " kJ" }, { label: "Energy per pkg", value: $("kEP").textContent },
+    { label: "Completed", value: s.delivered + " / " + s.spawned }, { label: "Restarts", value: s.restarts },
+    { label: "Avg delay", value: s.avgWait.toFixed(2) + " s" }, { label: "Camera misses", value: s.misses },
+  ];
+  sim.zones.forEach((z, i) => rows.push({ label: "Zone " + (i + 1), value: STATE_TXT[z.state] + " · " + sim.power(z).toFixed(2) + " kW", color: z.state === "SLEEP" ? "#93c5fd" : css(COLORS[z.state]) }));
+  rows.push({ label: "Sim time", value: sim.t.toFixed(2) + " / 60.0 s" });
+  recorder.captureFrame(stage.renderer.domElement, rows);
 }
 
 // ---------- loop ----------
@@ -414,6 +438,7 @@ function frame() {
   lineMat.emissive.copy(cB); lineMat.emissiveIntensity = 4 + fk * 8; scanLine.scale.x = 1 + fk * 3;
   gateLight.intensity = 0.5 + fk * 2.5; ringMat.emissiveIntensity = 2 + fk * 4;
   stage.render(dt);
+  recordFrame();
   requestAnimationFrame(frame);
 }
 reset(); syncPlay();

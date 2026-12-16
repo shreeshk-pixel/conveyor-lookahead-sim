@@ -10,8 +10,12 @@ Live site: https://conveyor-lookahead-sim.vercel.app
 - Belts scroll at belt speed and stop when their zone sleeps. Rollers spin, and LED strips and beacons show each zone's state.
 - The camera gate scans each package and wakes the downstream zones just in time.
 - Controller panel with mode, arrival pattern, energy, kJ per package, restarts and delays.
-- A timeline scrubber, a compare-all-modes table and camera presets.
+- A timeline scrubber, a compare-all-modes table, camera presets and a **Rec** button that records the view and controller readout to a .webm video.
 - Low / Medium / High quality toggle. Phones start on Low.
+
+## Simulation model
+
+The simulation logic is in `src/reference_sim.js`, the reference conveyor engine (fixed 0.05 s steps, 1200 steps = 60 s, CPython-compatible MT19937 random generator, seed 42 by default). `src/sim.js` wraps it without changing its behaviour and exposes the values the 3D scene, controller panel, timeline and compare table use.
 
 ## Run locally
 
@@ -25,7 +29,7 @@ Then open http://localhost:8080.
 
 ## Tests
 
-The simulation model lives in `src/sim.js`. The tests use Node's built-in test runner (Node 18+):
+The tests check the model against the reference engine's results step by step. They use Node's built-in test runner (Node 18+):
 
 ```
 npm test

@@ -41,9 +41,10 @@
       <div>Energy per Pkg:</div><div id="kEP"></div>
       <div>Restarts:</div><div id="kR"></div>
       <div>Avg Delay:</div><div id="kW"></div>
-      <div>Max Delay:</div><div id="kMW"></div>
-      <div>Delivered:</div><div id="kD"></div>
+      <div>Completed:</div><div id="kD"></div>
       <div>Camera misses:</div><div id="kM"></div>
+      <div>Break-even:</div><div id="kBE"></div>
+      <div>On belt:</div><div id="kOB"></div>
       <div class="sep" style="grid-column:1/3"></div><div class="sep" style="display:none"></div>
       <div>Zone 1:</div><div class="zs" id="z0"></div>
       <div>Zone 2:</div><div class="zs" id="z1"></div>
@@ -63,12 +64,13 @@
 <div class="panel" id="timeline">
   <button id="play" title="Play / pause">▶</button><button id="stop" title="Reset">■</button><button id="step" title="Step 0.05 s" class="hide-phone">⏭</button>
   <div style="position:relative;flex:1;display:flex"><input type="range" id="scrub" min="0" max="60" step="0.05" value="0"></div>
+  <button id="rec" title="Record video (.webm)">● Rec</button>
   <span class="t" id="tRead">0.00 / 60.0 s</span>
 </div>
 <div class="modal" id="cmpModal"><div class="card">
   <h2>Compare modes — <span id="cmpPat"></span></h2>
   <p>All three strategies run headlessly over the same 60 s arrival sequence (seed <span id="cmpSeed"></span>). Energy is the three zone drives, including the 0.5 kJ start-up penalty per restart.</p>
-  <table><thead><tr><th>Mode</th><th>Energy (kJ)</th><th>Saved vs always</th><th>Restarts</th><th>Avg wait (s)</th><th>Max wait (s)</th><th>kJ/pkg</th><th>Delivered</th></tr></thead><tbody id="cmpRows"></tbody></table>
+  <table><thead><tr><th>Mode</th><th>Energy (kJ)</th><th>Saved vs always</th><th>Restarts</th><th>Avg wait (s)</th><th>kJ/pkg</th><th>Delivered</th></tr></thead><tbody id="cmpRows"></tbody></table>
   <h3>All patterns</h3>
   <table><thead><tr><th>Pattern</th><th>Always</th><th>Timeout</th><th>Vision</th><th>Vision saved</th></tr></thead><tbody id="cmpAll"></tbody></table>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-close>Close</button></div>
@@ -80,13 +82,14 @@
   <ul>
     <li><b>Always</b>: zones never sleep. This is the baseline, with zero restarts.</li>
     <li><b>Timeout</b>: an empty zone sleeps after 5 s and wakes only when a package reaches its entry photo-eye, so that package waits for the 1 s wake.</li>
-    <li><b>Vision</b>: the camera detects packages (0.2 s latency, 5 % miss rate) and tracks them by belt position. A zone sleeps only if the next known arrival is further away than break-even time <code>E_START / (P_IDLE − P_SLEEP) ≈ 2.08 s</code> plus wake time and a 0.3 s margin. It starts waking early enough to be running when the package arrives. A missed package falls back to the entry photo-eye.</li>
+    <li><b>Vision</b>: the camera predicts when each detected package will reach each zone (0.2 s latency, 5 % miss rate). A zone sleeps only if the next predicted arrival is more than the break-even time away: <code>[E_START + (P_RUN − P_SLEEP) × (T_WAKE + MARGIN)] / (P_IDLE − P_SLEEP) ≈ 4.03 s</code>. It starts waking 1.3 s (wake time + 0.3 s margin) before that arrival. A missed package is picked up by the zone entry photo-eye, which wakes the zone when the package is held at its entry.</li>
   </ul>
   <h3>Using it</h3>
   <ul>
     <li>Drag to orbit, scroll or pinch to zoom, and right-drag or two-finger drag to pan. Use the camera presets at the top.</li>
     <li>Pick a mode, an arrival pattern (steady, sparse or burst) and a seed. The timeline at the bottom scrubs through the 60 s run, which is deterministic for a given seed.</li>
     <li><b>Compare modes</b> runs all three strategies on the same arrivals and shows energy saved, restarts and delay.</li>
+    <li><b>Rec</b> records the 3D view and controller readout to a .webm video; press it again to stop and download.</li>
     <li><b>Quality</b>: High adds ambient occlusion, bloom, SMAA and contact shadows, Medium uses bloom and FXAA, and Low turns post-processing off. Phones start on Low.</li>
   </ul>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-close>Close</button></div>
